@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>节奏训练室</title>
+<style>
+:root{color-scheme:light;--ink:#202533;--muted:#687184;--line:#e5e8ef;--accent:#6257d9;--bg:#f5f6fb}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:850px;margin:32px auto;padding:0 18px}.panel{background:white;border:1px solid var(--line);border-radius:18px;padding:22px;margin:16px 0;box-shadow:0 5px 20px #2221}
+h1{font-size:28px;margin:0 0 5px}.sub{color:var(--muted);margin:0}.controls{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
+label{display:grid;gap:5px;color:var(--muted);font-size:14px}select,input{font:inherit;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:white;color:var(--ink)}
+button{border:0;border-radius:11px;background:var(--accent);color:white;font:600 15px inherit;padding:11px 18px;cursor:pointer}button.secondary{background:#ecebfb;color:#4339ad}button:disabled{opacity:.45;cursor:not-allowed}
+#stage{min-height:185px;display:grid;place-items:center;text-align:center;background:#fafaff;border:1px dashed #d9d6fa;border-radius:16px;margin:18px 0;padding:16px}
+#count{font-size:14px;color:var(--muted)}#beat{font-size:58px;font-weight:750;letter-spacing:4px;min-height:78px}#hint{color:var(--muted)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.stat{background:#f7f7fc;border-radius:12px;padding:12px;text-align:center}.stat b{display:block;font-size:24px}
+#feedback{min-height:26px;font-weight:600;text-align:center}.steps{color:var(--muted);font-size:14px}
+@media(max-width:560px){main{margin:18px auto}.panel{padding:16px}.stats{grid-template-columns:1fr 1fr 1fr}#beat{font-size:46px}}
+</style></head>
+<body><main>
+<header><h1>节奏训练室</h1><p class="sub">不用钢琴，跟着拍点练稳定节奏。按空格键或点击按钮打拍。</p></header>
+<section class="panel">
+<div class="controls">
+<label>练习内容<select id="level">
+<option value="quarter">四分音符｜每拍一下</option><option value="eighth">八分音符｜每拍两下</option>
+<option value="mixed">四分＋八分混合</option><option value="dotted">附点节奏</option><option value="sixteenth">十六分音符</option>
+</select></label>
+<label>速度 <span id="bpmText">60 BPM</span><input id="bpm" type="range" min="40" max="160" value="60"></label>
+<label>拍号<select id="meter"><option value="4">4/4</option><option value="3">3/4</option><option value="2">2/4</option></select></label>
+<label>小节数<select id="bars"><option>2</option><option selected>4</option><option>8</option></select></label>
+</div>
+<div id="stage"><div><div id="count">准备好后点击开始</div><div id="beat">1　2　3　4</div><div id="hint">先听节拍，再跟着打拍</div></div></div>
+<div class="controls" style="justify-content:center"><button id="start">开始练习</button><button class="secondary" id="tap" disabled>我来打拍（空格）</button><button class="secondary" id="stop" disabled>结束</button></div>
+<p id="feedback" aria-live="polite"></p>
+<div class="stats"><div class="stat"><b id="score">—</b><span>命中率</span></div><div class="stat"><b id="hits">0</b><span>命中次数</span></div><div class="stat"><b id="miss">0</b><span>漏拍／偏差</span></div></div>
+</section>
+<section class="panel"><b>练习方法</b><ol class="steps"><li>先选「四分音符」，从 60 BPM 开始。</li><li>听每一下节拍，在节拍到来时按空格或点击按钮。</li><li>稳定后提高到 70、80 BPM，再尝试八分音符。</li><li>不要抢拍；比速度更重要的是均匀、稳定。</li></ol><p class="steps">提示：练习时请保持放松。命中窗口约为节拍前后 180 毫秒。</p></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let timer=null, running=false, startAt=0, beatMs=1000, total=0, hits=0, misses=0, next=0, times=[], lastFlash=-1;
+const patterns={quarter:[1,0,0,0],eighth:[1,1,1,1],mixed:[1,0,1,1],dotted:[1,0,0,1],sixteenth:[1,1,1,1,1,1,1,1]};
+function updateBpm(){$('bpmText').textContent=$('bpm').value+' BPM'}
+$('bpm').addEventListener('input',updateBpm);
+function stop(){running=false;clearInterval(timer);timer=null;$('start').disabled=false;$('tap').disabled=true;$('stop').disabled=true;$('count').textContent='本轮结束';$('hint').textContent='可以调整速度后再来一轮';$('feedback').textContent='完成！命中 '+hits+' 次，偏差／漏拍 '+misses+' 次。'}
+function flash(text){$('beat').textContent=text;$('stage').style.background='#f0efff';setTimeout(()=>$('stage').style.background='#fafaff',90)}
+function start(){
+ stop();running=true;hits=0;misses=0;next=0;total=0;times=[];
+ beatMs=60000/Number($('bpm').value);const meter=Number($('meter').value), bars=Number($('bars').value);
+ const level=$('level').value, pat=patterns[level];const subdivisions=level==='sixteenth'?4:level==='eighth'||level==='mixed'||level==='dotted'?2:1;
+ const duration=bars*meter*beatMs;startAt=performance.now()+900;
+ $('start').disabled=true;$('tap').disabled=false;$('stop').disabled=false;$('feedback').textContent='听节拍并跟上！';
+ $('count').textContent=bars+' 小节 · '+meter+'/4';$('hint').textContent='第一拍即将开始';
+ const interval=beatMs/subdivisions;
+ const count=Math.floor(duration/interval);
+ times=Array.from({length:count},(_,i)=>startAt+i*interval).filter((_,i)=> level==='quarter'?i%1===0 : true);
+ // Tap target is the beat grid for all exercises; subdivisions are shown as visual rhythm hints.
+ const beatCount=bars*meter;times=Array.from({length:beatCount},(_,i)=>startAt+i*beatMs);
+ total=beatCount;next=0;
+ timer=setInterval(()=>{
+  const now=performance.now(), elapsed=now-startAt;
+  if(now>=startAt && elapsed>=0){
+   const beat=Math.floor(elapsed/beatMs), phase=elapsed%beatMs;
+   if(beat<beatCount){$('beat').textContent=String(beat%meter+1);$('hint').textContent=phase<90?'● 强拍提示':(level==='eighth'?'心里数：1 & 2 & …':'保持均匀脉搏');$('count').textContent='第 '+(Math.floor(beat/meter)+1)+' / '+bars+' 小节';}
+   if(beat>=beatCount){stop();return}
+  }
+  if(next<times.length && now-times[next]>180){misses++;next++;renderStats()}
+ },20);
+}
+function renderStats(){$('hits').textContent=hits;$('miss').textContent=misses;$('score').textContent=(hits+misses?Math.round(hits/(hits+misses)*100):0)+'%'}
+function tap(){
+ if(!running)return;const now=performance.now();if(now<startAt-180)return;
+ let best=-1,delta=Infinity;
+ for(let i=next;i<times.length;i++){const d=Math.abs(now-times[i]);if(d<delta){delta=d;best=i}if(times[i]>now+180)break}
+ if(best>=0&&delta<=180){hits++;next=best+1;const signed=now-times[best];$('feedback').textContent=delta<70?'很准！':signed<0?'稍微早了 '+Math.round(delta)+' ms':'稍微晚了 '+Math.round(delta)+' ms';flash(signed<0?'←':'✓')}
+ else{$('feedback').textContent='这一下没对上，继续跟下一拍。';misses++}
+ renderStats();
+}
+$('start').addEventListener('click',start);$('tap').addEventListener('click',tap);$('stop').addEventListener('click',stop);
+document.addEventListener('keydown',e=>{if(e.code==='Space'&&!['INPUT','SELECT','BUTTON'].includes(document.activeElement.tagName)){e.preventDefault();tap()}});
+updateBpm();
+</script></body></html>
