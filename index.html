@@ -106,7 +106,7 @@ function start(){
  const lead=$('countIn').checked?meter*beatMs:0;
  const now=performance.now();exerciseStart=now+Math.max(lead,500);finishAt=exerciseStart+bars*meter*beatMs;
  events=buildExercise().map(e=>({time:exerciseStart+(e.bar*meter+e.beat+e.offset/12)*beatMs,bar:e.bar,beat:e.beat,offset:e.offset}));
- const allBeats=Array.from({length:bars*meter},(_,i)=>({time:exerciseStart+i*beatMs,beat:i%meter,bar:Math.floor(i/meter)}));
+ const allBeats=[...(lead>0?Array.from({length:meter},(_,i)=>({time:exerciseStart-lead+i*beatMs,beat:i%meter,bar:-1})):[]),...Array.from({length:bars*meter},(_,i)=>({time:exerciseStart+i*beatMs,beat:i%meter,bar:Math.floor(i/meter)}))];
  running=true;$('start').disabled=true;$('tap').disabled=false;$('stop').disabled=false;
  $('feedback').textContent='先听示范，听到节奏点时跟着敲';$('feedback').className='';
  $('count').textContent=$('countIn').checked?'预备一小节…':'开始！';$('beat').textContent='听节奏';$('hint').textContent='跟随声音，尽量保持放松';
@@ -115,6 +115,7 @@ function start(){
  let beatIndex=0;
  timer=setInterval(()=>{
   const t=performance.now(),audioTime=audioCtx().currentTime;
+  if(t<exerciseStart&&lead>0){const preBeat=Math.max(0,Math.min(meter-1,Math.floor((t-(exerciseStart-lead))/beatMs)));$('count').textContent='预备拍 · '+(preBeat+1)+' / '+meter;$('beat').textContent=String(preBeat+1);$('hint').textContent='跟着数拍，准备进入练习';}
   if(t>=exerciseStart&&t<finishAt){
    const elapsed=t-exerciseStart,beat=Math.floor(elapsed/beatMs),bar=Math.floor(beat/meter);
    $('count').textContent='第 '+(bar+1)+' / '+bars+' 小节';
